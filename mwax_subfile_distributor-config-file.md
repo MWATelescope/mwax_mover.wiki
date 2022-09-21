@@ -7,7 +7,7 @@ This section of the config file is global for all MWAX hosts.
 * A relative (to the current working dir) or absolute path to a directory where logs will be written. The directory must exist. Any existing log file will be appended to.
 * `Example: log_path=./logs`
 
-### webserver_port=9999
+### webserver_port
 * The http port that the inbuilt web service will listen.
 * `Example: webserver_port=9999`
 
