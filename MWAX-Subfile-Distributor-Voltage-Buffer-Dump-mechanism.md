@@ -5,11 +5,16 @@ M&C uses the /dump_voltages?start=X&end=Y endpoint on each MWAX box to signal we
 * NOTE: when starting up, all of the ".free" files will be numbered without a gps time since they are just dummy files filled with 0's. We will never bother to dump these files.
 * NOTE `start` can be 0. If so, start = oldest free file GPS time.
 
-* Basic logic:
-```
-# Get a list of free files, sorted by GPS time (ascending)
-free_file_list = get_list_of_free_files()
-# Remove the oldest 2 free files (to ensure there are 2 free files plus 1 active sub file available for normal MWAX operations)
+# Basic logic
+## Web Service Endpoint
+* if previous start and end parameters are not None then we have overlapping voltage dumps
+  * ?? 
+* Store start and end dump parameters (this is one way for the normal processing loop to know we are in a buffer dump)
+* Get a list of free files, sorted by GPS time (ascending)
+  * Ignore MWAX_VCS mode free files as they are already archived
+* Remove the oldest 2 free files (to ensure there are 2 free files plus 1 active sub file available for normal MWAX operations)
+* Add remaining free file list to free_file_queue
+* Return status code 200 (OK)
 
 If current_mode == "NO_CAPTURE"
 
