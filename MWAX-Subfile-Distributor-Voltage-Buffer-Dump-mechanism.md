@@ -1,7 +1,7 @@
 # About
 M&C uses the `/dump_voltages?start=X&end=Y` web service endpoint on each MWAX box to signal we need to dump voltage buffers. Where `start` and `end` are GPS times of the buffers we want to dump. 
 * Parameter `start` is _inclusive_. E.g. if `start` is 1234567890 then a free file which has a gps time of 1234567890 will have dumping attempted.
-* Parameter `end` is _exclusive_. E.g. if `end` is 1234567890 then free files up to (1234567890-8) gps time will be attempted for dumping. The `end` parameter is in actuality the obs_id of the MWAX_VCS observation which will 'take over' from the voltage buffer dump.
+* Parameter `end` is _exclusive_. E.g. if `end` is 1234567890 then free files up to (1234567890-8) gps time will be attempted for dumping. If in the future, the `end` parameter is in actuality the obs_id of the MWAX_VCS observation which will 'take over' from the voltage buffer dump.
 * Even though M&C asks MWAX for these GPS times, it may not be available (e.g. start GPS is before the first free file we have), but MWAX will do it's best to satisfy the request. 
 * `end` maybe be a GPS time in the future. However M&C will be scheduling a new VCS observation ON the `end` time, at which point we will just switch into a normal VCS mode.
 * When starting up, all of the ".free" files will be numbered without a gps time since they are just dummy files filled with 0's. We will never bother to dump these files.
