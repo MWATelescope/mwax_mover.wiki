@@ -19,7 +19,14 @@ M&C uses the /dump_voltages?start=X&end=Y endpoint on each MWAX box to signal we
 
 ## Normal subfile processing loop (triggered by mwax_u2s renaming a .free to .sub):
 ```
-# Due to the fact that as we approach 256T we will need the full use of the /voltdata disk in order to keep up with a VCS (or even a correlator) observation, it's vital we only copy the .keep files to /voltdata/incoming when we are not doing anything else. There is no other way to keep up.
+# Due to the fact that as we approach 256T we will need the full use of the /voltdata disk in order to keep up with a 
+# VCS (or even a correlator) observation, it's vital we only copy the .keep files to /voltdata/incoming when we are 
+# not doing anything else. There is no other way to keep up. And since at 256T it takes ~6 seconds to write an 8 sec 
+# subfile we can only deal with 1 keep file each 8 seconds.
+
+get current_gps_of_subfile from subfile
+get mode from subfile
+
 if current_mode == "NO_CAPTURE"    
     if keep_file_queue_length > 0:
            cp oldest keep_file to /voltdata/incoming
@@ -33,7 +40,7 @@ else if current_mode == "MWAX_CORRELATOR"
     if current_gps_of_subfile is within dump_start and dump_end:
         # We ignore that this is a correlator obs and treat it like VCS instead
         cp current_subfile /voltdata/incoming
-        rename keep_file to *.free
+        rename current_subfile to *.free
 
 else if current_mode == "MWAX_VCS"
     # do normal VCS processing
