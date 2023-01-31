@@ -1,7 +1,7 @@
 # About
 M&C uses the `/dump_voltages?start=X&end=Y` web service endpoint on each MWAX box to signal we need to dump voltage buffers. Where `start` and `end` are GPS times of the buffers we want to dump. 
-* Parameter `start` is inclusive. E.g. if `start` is 1234567890 then a free file which has a gps time of 1234567890 will have dumping attempted.
-* Parameter `end` is inclusive. E.g. if `end` is 1234567890 then free files up to AND INCLUDING this gps time will be attempted for dumping.
+* Parameter `start` is _inclusive_. E.g. if `start` is 1234567890 then a free file which has a gps time of 1234567890 will have dumping attempted.
+* Parameter `end` is _exclusive_. E.g. if `end` is 1234567890 then free files up to (1234567890-8) gps time will be attempted for dumping. The `end` parameter is in actuality the obs_id of the MWAX_VCS observation which will 'take over' from the voltage buffer dump.
 * Even though M&C asks MWAX for these GPS times, it may not be available (e.g. start GPS is before the first free file we have), but MWAX will do it's best to satisfy the request. 
 * `end` maybe be a GPS time in the future. However M&C will be scheduling a new VCS observation ON the `end` time, at which point we will just switch into a normal VCS mode.
 * When starting up, all of the ".free" files will be numbered without a gps time since they are just dummy files filled with 0's. We will never bother to dump these files.
@@ -26,20 +26,36 @@ free_file_list = free_file_list[0:-2]
 
 # Rename all the free files within the start and end gps times in the list to *.keep ASAP (at this point they are still in `/dev/shm/mwax`)
 keep_file_queue = empty queue # (module level variable)
+
+# As quick as possible rename candidate .free files to .keep
 for free_filename in free_file_list:
-    if free_filename_gps_time >= start and free_filename_gps_time <= end:
+    if free_filename_gps_time >= start and free_filename_gps_time < end:
         keep_filename = free_file.replace(".free", ".keep")
         mv free_file keep_filename
 
-        # Add remaining keep file list to keep_file_queue 
+# Now that they are safely preserved, we can eliminate some
+# if they are MWAX_VCS. But finding out means reading the file
+# which takes precious milliseconds! So we do it now
+
+# Get the list of keep files
+keep_file_list = get_files_in_dir("/dev/shm/mwax/*.keep")
+for keep_filename in keep_file_list:
+    mode = get_subfile_mode(free_filename)
+
+    if mode != "MWAX_VCS":
+        # Add remaining non-VCS keep file to keep_file_queue 
         keep_file_queue.add(keep_filename)
+    else:
+        # Return this file back to mwax_u2s
+        free_filename = keep_filename.replace(".keep", ".free")
+        mv keep_filename free_filename
 
 return status code 200 (OK)
 ```
 
 ## Normal subfile processing loop (triggered by mwax_u2s renaming a .free to .sub)
 ```
-# Below pseudocode is simplified to illistrate logic regarding voltage buffer dumps
+# Below pseudocode is simplified to illustrate logic regarding voltage buffer dumps
 # Due to the fact that as we approach 256T we will need the full use of the /voltdata disk in order to keep up with a 
 # VCS (or even a correlator) observation, it's vital we only copy the .keep files to /voltdata/incoming when we are 
 # not doing anything else. There is no other way to keep up. And since at 256T it takes ~6 seconds to write an 8 sec 
@@ -56,7 +72,7 @@ if current_mode == "NO_CAPTURE"
            rename keep_file to *.free  # now mwax_u2s can use this file again
 
 else if current_mode == "MWAX_CORRELATOR"
-    if current_gps_of_subfile >= dump_start and current_gps_of_subfile <= dump_end:
+    if current_gps_of_subfile >= dump_start and current_gps_of_subfile < dump_end:
         # We ignore that this is a correlator obs and treat it like VCS instead
         cp current_subfile /voltdata/incoming
         rename current_subfile to *.free
