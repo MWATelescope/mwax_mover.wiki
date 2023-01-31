@@ -7,15 +7,32 @@ M&C uses the /dump_voltages?start=X&end=Y endpoint on each MWAX box to signal we
 
 # Basic logic
 ## Web Service Endpoint
-* if `dump_start` module variable and `dump_end` module variables are not None then we already have a voltage dump in progress. Yikes!
-  * for now lets reject it (we can implement a merge later?)
-* Store `start` as `dump_start` and `end` as `dump_end` module level variables (this is one way for the normal processing loop to know we are in a buffer dump)
-* Get a list of free files, sorted by GPS time (ascending)
-  * Ignore MWAX_VCS mode free files as they are already archived
-* Remove the oldest 2 free files (to ensure there are 2 free files plus 1 active sub file available for normal MWAX operations)
-* Rename all the free files in the list to *.keep" (at this point they are still in `/dev/shm/mwax`)
-* Add remaining keep file list to keep_file_queue
-* Return status code 200 (OK)
+```
+if `dump_start` module variable and `dump_end` module variables are not None then  # we already have a voltage dump in progress. Yikes!
+   # for now lets reject it (we can implement a merge later?)
+   return status code 401 (Nope)
+
+# module level variables (this is one way for the normal processing loop to know we are in a buffer dump)
+dump_start = start (param from web service call)
+dump_end = end (param from web service call)
+
+# Get a list of free files, sorted by GPS time (ascending) - Ignore MWAX_VCS mode free files as they are already archived
+free_file_list = get_files_in_dir("/dev/shm/mwax/*.free")
+
+# Remove the oldest 2 free files (to ensure there are 2 free files plus 1 active sub file available for normal MWAX operations)
+free_file_list = free_file_list[0:-2]
+
+# Rename all the free files in the list to *.keep" (at this point they are still in `/dev/shm/mwax`)
+keep_file_queue = empty queue # (module level variable)
+for free_filename in free_file_list:
+    keep_filename = free_file.replace(".free", ".keep")
+    mv free_file keep_filename
+
+    # Add remaining keep file list to keep_file_queue 
+    keep_file_queue.add(keep_filename)
+
+return status code 200 (OK)
+```
 
 ## Normal subfile processing loop (triggered by mwax_u2s renaming a .free to .sub):
 ```
