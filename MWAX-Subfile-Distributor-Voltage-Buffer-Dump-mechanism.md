@@ -6,6 +6,7 @@ M&C uses the `/dump_voltages?start=X&end=Y` web service endpoint on each MWAX bo
 * `end` maybe be a GPS time in the future. However M&C will be scheduling a new VCS observation ON the `end` time, at which point we will just switch into a normal VCS mode.
 * When starting up, all of the ".free" files will be numbered without a gps time since they are just dummy files filled with 0's. We will never bother to dump these files.
 * `start` can be 0. If so, start = oldest free file GPS time.
+* We always need to keep some number (currently 2) of the oldest free files available to ensure enough buffer for normal MWAX operations, thus we will never dump the entire buffer, even when asked to.
 
 # Basic logic
 ## Web Service Endpoint
