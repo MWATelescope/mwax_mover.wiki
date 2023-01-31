@@ -7,8 +7,8 @@ M&C uses the /dump_voltages?start=X&end=Y endpoint on each MWAX box to signal we
 
 # Basic logic
 ## Web Service Endpoint
-* if `dump_start` module variable and `dump_end` module variables are not None then we have overlapping voltage dumps
-  * ?? 
+* if `dump_start` module variable and `dump_end` module variables are not None then we already have a voltage dump in progress. Yikes!
+  * for now lets reject it (we can implement a merge later?)
 * Store `start` as `dump_start` and `end` as `dump_end` module level variables (this is one way for the normal processing loop to know we are in a buffer dump)
 * Get a list of free files, sorted by GPS time (ascending)
   * Ignore MWAX_VCS mode free files as they are already archived
@@ -45,7 +45,7 @@ else if current_mode == "MWAX_CORRELATOR"
 else if current_mode == "MWAX_VCS"
     # do normal VCS processing
 
-if current_gps_of_subfile > dump_end:
+if current_gps_of_subfile >= dump_end:
    # time to clear this voltage dump (but there still may be keep files remaining)
    dump_start = None
    dump_end = None
