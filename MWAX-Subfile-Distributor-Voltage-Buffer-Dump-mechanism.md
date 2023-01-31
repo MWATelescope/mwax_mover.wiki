@@ -7,19 +7,39 @@ M&C uses the /dump_voltages?start=X&end=Y endpoint on each MWAX box to signal we
 
 # Basic logic
 ## Web Service Endpoint
-* if previous start and end parameters are not None then we have overlapping voltage dumps
+* if `dump_start` module variable and `dump_end` module variables are not None then we have overlapping voltage dumps
   * ?? 
-* Store start and end dump parameters (this is one way for the normal processing loop to know we are in a buffer dump)
+* Store `start` as `dump_start` and `end` as `dump_end` module level variables (this is one way for the normal processing loop to know we are in a buffer dump)
 * Get a list of free files, sorted by GPS time (ascending)
   * Ignore MWAX_VCS mode free files as they are already archived
 * Remove the oldest 2 free files (to ensure there are 2 free files plus 1 active sub file available for normal MWAX operations)
-* Add remaining free file list to free_file_queue
+* Rename all the free files in the list to *.keep" (at this point they are still in `/dev/shm/mwax`)
+* Add remaining keep file list to keep_file_queue
 * Return status code 200 (OK)
 
-If current_mode == "NO_CAPTURE"
+## Normal subfile processing loop (triggered by mwax_u2s renaming a .free to .sub):
+```
+# Due to the fact that as we approach 256T we will need the full use of the /voltdata disk in order to keep up with a VCS (or even a correlator) observation, it's vital we only copy the .keep files to /voltdata/incoming when we are not doing anything else. There is no other way to keep up.
+if current_mode == "NO_CAPTURE"    
+    if keep_file_queue_length > 0:
+           cp oldest keep_file to /voltdata/incoming
+           remove keep_file from keep_file_queue
+           rename keep_file to *.free
+           if keep_file_queue length == 0:
+               dump_start = None
+               dump_end = None
 
-Else if current_mode == "MWAX_CORRELATOR"
+else if current_mode == "MWAX_CORRELATOR"
+    if current_gps_of_subfile is within dump_start and dump_end:
+        # We ignore that this is a correlator obs and treat it like VCS instead
+        cp current_subfile /voltdata/incoming
+        rename keep_file to *.free
 
-Else if current_mode == "MWAX_VCS"
+else if current_mode == "MWAX_VCS"
+    # do normal VCS processing
 
+if current_gps_of_subfile > dump_end:
+   # time to clear this voltage dump (but there still may be keep files remaining)
+   dump_start = None
+   dump_end = None
 ```
