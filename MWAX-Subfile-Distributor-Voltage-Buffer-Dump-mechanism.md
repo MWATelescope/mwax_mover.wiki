@@ -66,22 +66,37 @@ return status code 200 (OK)
 get current_gps_of_subfile from subfile
 get current_mode from subfile
 
-if current_mode == "NO_CAPTURE"    
-    if keep_file_queue_length > 0:  # are there any .keep files to deal with while we do nothing for this 8 seconds?
-           selected_keep_file = keep_file_queue.get_oldest()
-           cp selected_keep_file to /voltdata/incoming
-           remove keep_file from keep_file_queue
-           rename keep_file to *.free  # now mwax_u2s can use this file again
-
-else if current_mode == "MWAX_CORRELATOR"
-    if current_gps_of_subfile >= dump_start and current_gps_of_subfile < dump_end:
-        # We ignore that this is a correlator obs and treat it like VCS instead
-        cp current_subfile /voltdata/incoming
-        rename current_subfile to *.free
-
-else if current_mode == "MWAX_VCS"
-    # do normal VCS processing
+if current_gps_of_subfile >= dump_start and current_gps_of_subfile < dump_end:
+    # We ignore that this is a correlator obs and treat it like VCS instead
     cp current_subfile /voltdata/incoming
+    rename current_subfile to *.free
+else:
+    # Just do normal processing
+    if current_mode == "NO_CAPTURE"    
+        if keep_file_queue_length > 0:  # are there any .keep files to deal with while we do nothing for this 8 seconds?
+            selected_keep_file = keep_file_queue.get_oldest()
+            cp selected_keep_file to /voltdata/incoming
+            remove keep_file from keep_file_queue
+            rename keep_file to *.free  # now mwax_u2s can use this file again
+
+    else if current_mode == "MWAX_CORRELATOR"
+        # normal correlator processing
+        load subfile into psrdada ring buffer
+
+    else if current_mode == "MWAX_VCS"
+        # do normal VCS processing
+        cp current_subfile /voltdata/incoming
+
+    # There is a semi-rare case where in between the top of this code and now
+    # a voltage trigger has been received. If so THIS subfile will not have been added to
+    # the keep list, so deal with it now
+    if current_gps_of_subfile >= dump_start and current_gps_of_subfile < dump_end:
+        rename current_subfile to *.keep
+        # Add keep file to keep_file_queue 
+        keep_file_queue.add(keep_filename)     
+
+# rename if back to free so u2s can reuse it
+if current_subfile exists:
     rename current_subfile to *.free
 
 # Now check to see if we're now out of the voltage buffer dump gps time range
