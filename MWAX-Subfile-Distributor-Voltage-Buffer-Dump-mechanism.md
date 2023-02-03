@@ -2,12 +2,11 @@
 M&C uses the `/dump_voltages?start=X&end=Y` web service endpoint on each MWAX box to signal we need to dump voltage buffers. Where `start` and `end` are GPS times of the buffers we want to dump. 
 * Passing parameter `start` and `end` as 0 will result in a http status code of 200, but with no action taken. Good for testing.
 * Parameter `start` is _inclusive_. E.g. if `start` is 1234567890 then a free file which has a gps time of 1234567890 will have dumping attempted.
-* Parameter `end` is _exclusive_. E.g. if `end` is 1234567890 then free files up to (1234567890-8) gps time will be attempted for dumping. If in the future, the `end` parameter is in actuality the obs_id of the MWAX_VCS observation which will 'take over' from the voltage buffer dump.
+* Parameter `end` is _exclusive_. E.g. if `end` is 1234567890 then free files up to (1234567890-8) gps time will be attempted for dumping. If in the future, the `end` parameter is in actuality the gps time where normal MWAX operations 'take over' from the voltage buffer dump.
 * Even though M&C asks MWAX for these GPS times, it may not be available (e.g. start GPS is before the first free file we have), but MWAX will do it's best to satisfy the request. 
-* `end` maybe be a GPS time in the future. However M&C will be scheduling a new VCS observation ON the `end` time, at which point we will just switch into a normal VCS mode.
-* When starting up, all of the ".free" files will be numbered without a gps time since they are just dummy files filled with 0's. We will never bother to dump these files.
-* `start` can be 0. If so, start = oldest free file GPS time.
-* We always need to keep some number (currently 2) of the oldest free files available to ensure enough buffer for normal MWAX operations, thus we will never dump the entire buffer, even when asked to.
+* `end` maybe be a GPS time in the future. If so any and all observations encountered during that time (including IDLE/NO_CAPTURE) are treated as VCS (i.e. subfiles are produced and archived).
+* When starting mwax, all of the ".free" files will be numbered without a gps time since they are just dummy files filled with 0's. We will never bother to dump these files.
+* `start` can be 0. If so, start = oldest free file GPS time, however, we always need to keep some number (currently 2) of the oldest free files available to ensure enough buffer for normal MWAX operations, thus we will never dump the entire buffer, even when asked to.
 
 # Basic logic
 ## Web Service Endpoint
@@ -21,10 +20,14 @@ dump_start = start (param from web service call)
 dump_end = end (param from web service call)
 
 # Get a list of free files, sorted by GPS time (ascending) - Ignore MWAX_VCS mode free files as they are already archived
+# also ignore files which are not starting with obs_ids (e.g. 1.free, 2.free which is how they look on mwax startup)
 free_file_list = get_files_in_dir("/dev/shm/mwax/*.free")
 
-# Remove the oldest 2 free files (to ensure there are 2 free files plus 1 active sub file available for normal MWAX operations)
-free_file_list = free_file_list[0:-2]
+# If there are at least 2 files, remove the oldest 2 free files (to ensure there are 2 free files plus 1 active sub file available for normal MWAX operations)
+if len(free_file_list)<=2:
+    return status code 401 (Nope- not enough free files)
+else:    
+    free_file_list = free_file_list[0:-2]
 
 # Rename all the free files within the start and end gps times in the list to *.keep ASAP (at this point they are still in `/dev/shm/mwax`)
 keep_file_queue = empty queue # (module level variable)
@@ -67,12 +70,13 @@ get current_gps_of_subfile from subfile
 get current_mode from subfile
 
 if current_gps_of_subfile >= dump_start and current_gps_of_subfile < dump_end:
-    # We ignore that this is a correlator obs and treat it like VCS instead
+    # We ignore the mode of this subobs and treat it like VCS instead
     cp current_subfile /voltdata/incoming
     rename current_subfile to *.free
 else:
+    # We are not IN a voltage buffer dump period
     # Just do normal processing
-    if current_mode == "NO_CAPTURE"    
+    if current_mode == "NO_CAPTURE" or current_mode == "VOLTAGE_BUFFER":    
         if keep_file_queue_length > 0:  # are there any .keep files to deal with while we do nothing for this 8 seconds?
             selected_keep_file = keep_file_queue.get_oldest()
             cp selected_keep_file to /voltdata/incoming
